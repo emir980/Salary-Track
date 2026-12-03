@@ -1,0 +1,1436 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Control de Ingresos Diarios</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <style>
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    .calendar-cell {
+      min-height: 84px;
+      transition: transform 0.12s ease, box-shadow 0.12s ease, border-color 0.12s ease;
+    }
+    @media (max-width: 640px) {
+      .calendar-cell {
+        min-height: 62px;
+      }
+    }
+    .tab-btn[aria-selected="true"] {
+      background-color: #ffffff;
+      color: #0f172a;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+    }
+    .toast-enter {
+      animation: slideUp 0.22s ease-out forwards;
+    }
+    @keyframes slideUp {
+      from { opacity: 0; transform: translateY(12px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen">
+  <div class="max-w-6xl mx-auto px-4 sm:px-6 py-5 sm:py-7 space-y-5">
+
+    <!-- Header -->
+    <header class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-11 h-11 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-sm shrink-0">
+          <i data-lucide="wallet" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">Ingresos Diarios</h1>
+          <p class="text-xs sm:text-sm text-slate-500">Registro diario, calendario y reporte mensual</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="btn-open-reminder" type="button"
+          class="inline-flex items-center gap-2 px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-sm font-medium transition shadow-xs">
+          <i data-lucide="bell" class="w-4 h-4 text-amber-500"></i>
+          <span id="reminder-pill-text">Recordatorio: 20:00</span>
+        </button>
+
+        <button id="btn-new-entry" type="button"
+          class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition shadow-sm">
+          <i data-lucide="plus" class="w-4 h-4"></i>
+          <span>Registrar ingreso</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Daily Reminder Banner -->
+    <section id="daily-reminder-banner" class="rounded-2xl border p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 transition-colors">
+      <!-- Populated by JS -->
+    </section>
+
+    <!-- Month Navigation & View Switcher -->
+    <section class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+      <div class="inline-flex items-center justify-between sm:justify-start gap-2 bg-white border border-slate-200 rounded-xl p-1 shadow-xs">
+        <button id="btn-prev-month" type="button" aria-label="Mes anterior"
+          class="p-2 rounded-lg hover:bg-slate-100 text-slate-600 transition">
+          <i data-lucide="chevron-left" class="w-4 h-4"></i>
+        </button>
+        <button id="btn-current-month" type="button"
+          class="px-3 py-1.5 text-sm font-semibold text-slate-800 hover:bg-slate-50 rounded-lg capitalize min-w-[155px] text-center">
+          <!-- Month Year -->
+        </button>
+        <button id="btn-next-month" type="button" aria-label="Mes siguiente"
+          class="p-2 rounded-lg hover:bg-slate-100 text-slate-600 transition">
+          <i data-lucide="chevron-right" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div class="inline-flex bg-slate-200/70 p-1 rounded-xl self-start md:self-auto" role="tablist">
+        <button id="tab-calendar" type="button" role="tab" aria-selected="true"
+          class="tab-btn inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-sm font-medium text-slate-600 transition">
+          <i data-lucide="calendar-days" class="w-4 h-4"></i>
+          <span>Calendario</span>
+        </button>
+        <button id="tab-report" type="button" role="tab" aria-selected="false"
+          class="tab-btn inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-sm font-medium text-slate-600 transition">
+          <i data-lucide="bar-chart-3" class="w-4 h-4"></i>
+          <span>Informe mensual</span>
+        </button>
+        <button id="tab-list" type="button" role="tab" aria-selected="false"
+          class="tab-btn inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-sm font-medium text-slate-600 transition">
+          <i data-lucide="list" class="w-4 h-4"></i>
+          <span>Movimientos</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- KPI Cards -->
+    <section id="kpi-grid" class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      <!-- Populated by JS -->
+    </section>
+
+    <!-- VIEW 1: CALENDAR -->
+    <main id="view-calendar" class="space-y-4">
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-3 sm:p-5">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h2 class="text-sm font-semibold text-slate-700 flex items-center gap-2">
+            <i data-lucide="calendar" class="w-4 h-4 text-emerald-600"></i>
+            <span>Vista calendario — haz clic en cualquier día para ver o registrar ingresos</span>
+          </h2>
+          <div class="flex items-center gap-2 text-xs text-slate-500">
+            <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-100 border border-emerald-300"></span> Bajo</span>
+            <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-300"></span> Medio</span>
+            <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-600"></span> Alto</span>
+          </div>
+        </div>
+
+        <!-- Weekday Headers -->
+        <div class="grid grid-cols-7 gap-1.5 sm:gap-2 mb-1.5 text-center">
+          <div class="text-xs font-semibold text-slate-500 py-1">Lun</div>
+          <div class="text-xs font-semibold text-slate-500 py-1">Mar</div>
+          <div class="text-xs font-semibold text-slate-500 py-1">Mié</div>
+          <div class="text-xs font-semibold text-slate-500 py-1">Jue</div>
+          <div class="text-xs font-semibold text-slate-500 py-1">Vie</div>
+          <div class="text-xs font-semibold text-slate-500 py-1">Sáb</div>
+          <div class="text-xs font-semibold text-slate-500 py-1">Dom</div>
+        </div>
+
+        <!-- Calendar Days Grid -->
+        <div id="calendar-grid" class="grid grid-cols-7 gap-1.5 sm:gap-2">
+          <!-- Populated by JS -->
+        </div>
+      </div>
+    </main>
+
+    <!-- VIEW 2: MONTHLY REPORT -->
+    <main id="view-report" class="hidden space-y-4">
+      <!-- Monthly Goal Progress + Export -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div class="flex-1 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="text-sm font-semibold text-slate-800">Meta mensual</span>
+              <button id="btn-edit-goal" type="button" class="text-xs text-emerald-700 hover:underline font-medium">Editar meta</button>
+            </div>
+            <span id="goal-progress-label" class="text-sm font-semibold text-slate-700"></span>
+          </div>
+          <div class="w-full h-3 bg-slate-100 rounded-full overflow-hidden">
+            <div id="goal-progress-bar" class="h-full bg-emerald-600 rounded-full transition-all duration-300" style="width: 0%"></div>
+          </div>
+          <p id="goal-status-text" class="text-xs text-slate-500"></p>
+        </div>
+
+        <div class="flex items-center gap-2 shrink-0">
+          <button id="btn-export-csv" type="button"
+            class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-sm font-medium transition">
+            <i data-lucide="download" class="w-4 h-4"></i>
+            <span>Exportar CSV</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Charts Row -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div class="lg:col-span-2 bg-white rounded-2xl border border-slate-200 shadow-xs p-4 sm:p-5">
+          <h3 class="text-sm font-semibold text-slate-800 mb-3">Ingresos por día del mes</h3>
+          <div class="relative h-72">
+            <canvas id="chart-daily"></canvas>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-4 sm:p-5">
+          <h3 class="text-sm font-semibold text-slate-800 mb-3">Por categoría</h3>
+          <div class="relative h-72">
+            <canvas id="chart-categories"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Category Breakdown Table & 6-Month Comparison -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-4 sm:p-5">
+          <h3 class="text-sm font-semibold text-slate-800 mb-3">Desglose por categoría</h3>
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm text-left">
+              <thead>
+                <tr class="border-b border-slate-200 text-xs text-slate-500 uppercase">
+                  <th class="py-2 pr-3">Categoría</th>
+                  <th class="py-2 px-2 text-right">Registros</th>
+                  <th class="py-2 px-2 text-right">Total</th>
+                  <th class="py-2 pl-2 text-right">%</th>
+                </tr>
+              </thead>
+              <tbody id="category-table-body" class="divide-y divide-slate-100">
+                <!-- Populated by JS -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-4 sm:p-5">
+          <h3 class="text-sm font-semibold text-slate-800 mb-3">Comparativa últimos 6 meses</h3>
+          <div class="relative h-64">
+            <canvas id="chart-monthly"></canvas>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- VIEW 3: MOVEMENTS LIST -->
+    <main id="view-list" class="hidden space-y-4">
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-4 sm:p-5 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="relative flex-1">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+            <input id="search-entries" type="text" placeholder="Buscar por descripción o nota..."
+              class="w-full pl-9 pr-3 py-2 text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500" />
+          </div>
+          <select id="filter-category"
+            class="px-3 py-2 text-sm rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500">
+            <option value="all">Todas las categorías</option>
+          </select>
+        </div>
+
+        <div id="entries-list-container" class="divide-y divide-slate-100">
+          <!-- Populated by JS -->
+        </div>
+      </div>
+    </main>
+
+  </div>
+
+  <!-- MODAL: ADD / EDIT ENTRY & DAY DETAIL -->
+  <div id="modal-entry" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between px-5 py-4 border-b border-slate-100">
+        <div>
+          <h3 id="modal-entry-title" class="text-base font-bold text-slate-900">Registrar ingreso</h3>
+          <p id="modal-entry-subtitle" class="text-xs text-slate-500"></p>
+        </div>
+        <button id="btn-close-entry-modal" type="button" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="p-5 space-y-5">
+        <!-- Existing entries for selected date (shown when clicking a calendar day) -->
+        <div id="day-existing-section" class="hidden space-y-2">
+          <div class="flex items-center justify-between">
+            <h4 class="text-xs font-semibold uppercase tracking-wide text-slate-500">Ingresos de este día</h4>
+            <span id="day-existing-total" class="text-xs font-bold text-emerald-700"></span>
+          </div>
+          <div id="day-existing-list" class="space-y-2"></div>
+          <hr class="border-slate-100 my-2" />
+        </div>
+
+        <form id="form-entry" class="space-y-4">
+          <input type="hidden" id="entry-id" />
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label for="entry-date" class="block text-xs font-semibold text-slate-700 mb-1">Fecha</label>
+              <input id="entry-date" type="date" required
+                class="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500" />
+            </div>
+            <div>
+              <label for="entry-amount" class="block text-xs font-semibold text-slate-700 mb-1">Monto ($)</label>
+              <input id="entry-amount" type="number" step="0.01" min="0.01" required placeholder="0.00"
+                class="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500" />
+            </div>
+          </div>
+
+          <div>
+            <label for="entry-category" class="block text-xs font-semibold text-slate-700 mb-1">Categoría</label>
+            <select id="entry-category" required
+              class="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500">
+            </select>
+          </div>
+
+          <div>
+            <label for="entry-note" class="block text-xs font-semibold text-slate-700 mb-1">Descripción o nota</label>
+            <input id="entry-note" type="text" maxlength="120" placeholder="Ej. Venta del día, proyecto freelance, propinas..."
+              class="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500" />
+          </div>
+
+          <div class="flex items-center justify-end gap-2 pt-2">
+            <button id="btn-cancel-entry" type="button"
+              class="px-4 py-2 rounded-xl border border-slate-200 text-sm font-medium text-slate-700 hover:bg-slate-50">
+              Cancelar
+            </button>
+            <button type="submit"
+              class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-xs">
+              Guardar ingreso
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: DAILY REMINDER & SETTINGS -->
+  <div id="modal-reminder" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden">
+      <div class="flex items-center justify-between px-5 py-4 border-b border-slate-100">
+        <div class="flex items-center gap-2">
+          <i data-lucide="bell-ring" class="w-5 h-5 text-amber-500"></i>
+          <h3 class="text-base font-bold text-slate-900">Recordatorio diario</h3>
+        </div>
+        <button id="btn-close-reminder-modal" type="button" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="p-5 space-y-4">
+        <div class="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-200/80">
+          <div>
+            <p class="text-sm font-semibold text-slate-800">Activar recordatorio diario</p>
+            <p class="text-xs text-slate-500">Te avisa si aún no registras ingresos ese día</p>
+          </div>
+          <label class="relative inline-flex items-center cursor-pointer">
+            <input id="reminder-enabled" type="checkbox" class="sr-only peer" />
+            <div class="w-11 h-6 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-600"></div>
+          </label>
+        </div>
+
+        <div>
+          <label for="reminder-time" class="block text-xs font-semibold text-slate-700 mb-1">Hora del recordatorio</label>
+          <input id="reminder-time" type="time"
+            class="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500" />
+        </div>
+
+        <div class="p-3.5 rounded-xl bg-amber-50/70 border border-amber-200/80 space-y-2.5">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <p class="text-xs font-semibold text-amber-900">Notificaciones del navegador</p>
+              <p id="notif-permission-status" class="text-xs text-amber-800/80 mt-0.5"></p>
+            </div>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button id="btn-request-notif" type="button"
+              class="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold transition">
+              Permitir notificaciones
+            </button>
+            <button id="btn-test-notif" type="button"
+              class="px-3 py-1.5 rounded-lg bg-white border border-amber-300 hover:bg-amber-50 text-amber-900 text-xs font-semibold transition">
+              Probar recordatorio
+            </button>
+          </div>
+        </div>
+
+        <div class="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200/80 space-y-2">
+          <p class="text-xs font-semibold text-emerald-900">Recordatorio en tu calendario (Google / Apple / Outlook)</p>
+          <p class="text-xs text-emerald-800/80">Descarga un evento recurrente diario para recibir la alerta en tu teléfono incluso con la app cerrada.</p>
+          <button id="btn-download-ics" type="button"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition">
+            <i data-lucide="calendar-plus" class="w-3.5 h-3.5"></i>
+            <span>Descargar recordatorio (.ics)</span>
+          </button>
+        </div>
+
+        <div class="pt-2 border-t border-slate-100 flex items-center justify-between">
+          <button id="btn-reset-demo" type="button" class="text-xs text-rose-600 hover:underline font-medium">
+            Borrar todos los datos
+          </button>
+          <button id="btn-save-reminder" type="button"
+            class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold">
+            Listo
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: EDIT MONTHLY GOAL -->
+  <div id="modal-goal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-sm p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold text-slate-900">Meta mensual</h3>
+        <button id="btn-close-goal-modal" type="button" class="p-1 rounded-lg hover:bg-slate-100 text-slate-500">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <form id="form-goal" class="space-y-3">
+        <div>
+          <label for="input-monthly-goal" class="block text-xs font-semibold text-slate-700 mb-1">Objetivo de ingresos ($)</label>
+          <input id="input-monthly-goal" type="number" min="1" step="1" required
+            class="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500" />
+        </div>
+        <div class="flex justify-end gap-2">
+          <button id="btn-cancel-goal" type="button" class="px-3.5 py-2 rounded-xl border border-slate-200 text-sm font-medium text-slate-700">Cancelar</button>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold">Guardar meta</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: CONFIRM DELETE ALL -->
+  <div id="modal-confirm-reset" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-sm p-5 space-y-4">
+      <h3 class="text-base font-bold text-slate-900">¿Borrar todos los registros?</h3>
+      <p class="text-sm text-slate-600">Se eliminarán todos tus ingresos guardados en este navegador. Esta acción no se puede deshacer.</p>
+      <div class="flex justify-end gap-2">
+        <button id="btn-cancel-reset" type="button" class="px-3.5 py-2 rounded-xl border border-slate-200 text-sm font-medium text-slate-700">Cancelar</button>
+        <button id="btn-confirm-reset" type="button" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold">Sí, borrar todo</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 space-y-2 max-w-sm"></div>
+
+  <script>
+    (() => {
+      const STORAGE_KEY = 'ingresos_diarios_v1';
+      const CATEGORIES = [
+        { id: 'ventas', name: 'Ventas', color: '#059669' },
+        { id: 'servicios', name: 'Servicios / Freelance', color: '#0284c7' },
+        { id: 'salario', name: 'Salario / Nómina', color: '#6366f1' },
+        { id: 'propinas', name: 'Propinas / Comisiones', color: '#f59e0b' },
+        { id: 'inversiones', name: 'Inversiones / Rentas', color: '#8b5cf6' },
+        { id: 'otros', name: 'Otros ingresos', color: '#64748b' }
+      ];
+
+      const MONTH_NAMES = [
+        'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
+        'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'
+      ];
+
+      function toISODate(d) {
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        return `${y}-${m}-${day}`;
+      }
+
+      function formatCurrency(val) {
+        return new Intl.NumberFormat('es-MX', {
+          style: 'currency',
+          currency: 'USD',
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2
+        }).format(val || 0);
+      }
+
+      function formatDisplayDate(iso) {
+        const [y, m, d] = iso.split('-').map(Number);
+        const dt = new Date(y, m - 1, d);
+        return dt.toLocaleDateString('es-ES', {
+          weekday: 'long',
+          day: 'numeric',
+          month: 'long',
+          year: 'numeric'
+        });
+      }
+
+      function buildSeedData() {
+        const now = new Date();
+        const y = now.getFullYear();
+        const m = now.getMonth();
+        const todayDate = now.getDate();
+        const entries = [];
+        let seq = 1;
+
+        const addSeed = (year, month, day, amount, category, note) => {
+          const dt = new Date(year, month, day);
+          if (toISODate(dt) === toISODate(now)) return; // Leave today empty so reminder banner is visible initially
+          entries.push({
+            id: `seed-${seq++}`,
+            date: toISODate(dt),
+            amount,
+            category,
+            note
+          });
+        };
+
+        // Current month up to yesterday
+        const sampleTemplates = [
+          [145, 'ventas', 'Ventas del día en tienda'],
+          [220, 'servicios', 'Consultoría a cliente'],
+          [95, 'propinas', 'Comisión por cierre'],
+          [180, 'ventas', 'Pedidos online'],
+          [310, 'servicios', 'Diseño de identidad'],
+          [130, 'ventas', 'Mostrador'],
+          [75, 'otros', 'Reembolso / varios'],
+          [260, 'ventas', 'Pedidos fin de semana'],
+          [400, 'salario', 'Pago quincenal'],
+          [165, 'servicios', 'Mantenimiento mensual']
+        ];
+
+        for (let d = 1; d < todayDate; d++) {
+          if (d % 4 === 0) continue; // Some rest days
+          const tpl = sampleTemplates[(d - 1) % sampleTemplates.length];
+          addSeed(y, m, d, tpl[0] + ((d * 7) % 45), tpl[1], tpl[2]);
+          if (d % 5 === 0) {
+            addSeed(y, m, d, 65 + (d % 30), 'propinas', 'Extra del turno');
+          }
+        }
+
+        // Previous 2 months for 6-month comparison
+        for (let offset = 1; offset <= 3; offset++) {
+          const pm = m - offset;
+          const daysInPm = new Date(y, pm + 1, 0).getDate();
+          for (let d = 2; d <= daysInPm; d += 2) {
+            const tpl = sampleTemplates[(d + offset) % sampleTemplates.length];
+            addSeed(y, pm, d, tpl[0] + ((d * 5) % 60), tpl[1], tpl[2]);
+          }
+        }
+
+        return entries;
+      }
+
+      function loadState() {
+        const defaultState = {
+          entries: buildSeedData(),
+          monthlyGoal: 4500,
+          reminder: {
+            enabled: true,
+            time: '20:00',
+            lastNotifiedDate: ''
+          }
+        };
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return defaultState;
+          const parsed = JSON.parse(raw);
+          return {
+            entries: Array.isArray(parsed.entries) ? parsed.entries : defaultState.entries,
+            monthlyGoal: Number(parsed.monthlyGoal) > 0 ? Number(parsed.monthlyGoal) : defaultState.monthlyGoal,
+            reminder: {
+              enabled: parsed.reminder?.enabled ?? true,
+              time: parsed.reminder?.time || '20:00',
+              lastNotifiedDate: parsed.reminder?.lastNotifiedDate || ''
+            }
+          };
+        } catch (e) {
+          return defaultState;
+        }
+      }
+
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (e) {
+          // Ignore storage quota or sandbox errors
+        }
+      }
+
+      let state = loadState();
+      const today = new Date();
+      let viewYear = today.getFullYear();
+      let viewMonth = today.getMonth();
+      let activeTab = 'calendar';
+      let chartDaily = null;
+      let chartCategories = null;
+      let chartMonthly = null;
+      let reminderInterval = null;
+
+      // DOM References
+      const els = {
+        btnCurrentMonth: document.getElementById('btn-current-month'),
+        btnPrevMonth: document.getElementById('btn-prev-month'),
+        btnNextMonth: document.getElementById('btn-next-month'),
+        tabCalendar: document.getElementById('tab-calendar'),
+        tabReport: document.getElementById('tab-report'),
+        tabList: document.getElementById('tab-list'),
+        viewCalendar: document.getElementById('view-calendar'),
+        viewReport: document.getElementById('view-report'),
+        viewList: document.getElementById('view-list'),
+        kpiGrid: document.getElementById('kpi-grid'),
+        calendarGrid: document.getElementById('calendar-grid'),
+        dailyReminderBanner: document.getElementById('daily-reminder-banner'),
+        reminderPillText: document.getElementById('reminder-pill-text'),
+        // Entry modal
+        modalEntry: document.getElementById('modal-entry'),
+        modalEntryTitle: document.getElementById('modal-entry-title'),
+        modalEntrySubtitle: document.getElementById('modal-entry-subtitle'),
+        dayExistingSection: document.getElementById('day-existing-section'),
+        dayExistingList: document.getElementById('day-existing-list'),
+        dayExistingTotal: document.getElementById('day-existing-total'),
+        formEntry: document.getElementById('form-entry'),
+        entryId: document.getElementById('entry-id'),
+        entryDate: document.getElementById('entry-date'),
+        entryAmount: document.getElementById('entry-amount'),
+        entryCategory: document.getElementById('entry-category'),
+        entryNote: document.getElementById('entry-note'),
+        // Reminder modal
+        modalReminder: document.getElementById('modal-reminder'),
+        reminderEnabled: document.getElementById('reminder-enabled'),
+        reminderTime: document.getElementById('reminder-time'),
+        notifPermissionStatus: document.getElementById('notif-permission-status'),
+        // Goal modal
+        modalGoal: document.getElementById('modal-goal'),
+        inputMonthlyGoal: document.getElementById('input-monthly-goal'),
+        goalProgressLabel: document.getElementById('goal-progress-label'),
+        goalProgressBar: document.getElementById('goal-progress-bar'),
+        goalStatusText: document.getElementById('goal-status-text'),
+        // List view
+        searchEntries: document.getElementById('search-entries'),
+        filterCategory: document.getElementById('filter-category'),
+        entriesListContainer: document.getElementById('entries-list-container'),
+        categoryTableBody: document.getElementById('category-table-body'),
+        // Reset confirm
+        modalConfirmReset: document.getElementById('modal-confirm-reset'),
+        toastContainer: document.getElementById('toast-container')
+      };
+
+      function showToast(message, type = 'success') {
+        const toast = document.createElement('div');
+        const colors = type === 'amber'
+          ? 'bg-amber-900 text-amber-50 border-amber-700'
+          : type === 'error'
+          ? 'bg-rose-900 text-rose-50 border-rose-700'
+          : 'bg-slate-900 text-white border-slate-700';
+        toast.className = `toast-enter px-4 py-3 rounded-xl border shadow-lg text-sm font-medium flex items-center gap-2 ${colors}`;
+        toast.textContent = message;
+        els.toastContainer.appendChild(toast);
+        setTimeout(() => {
+          toast.style.opacity = '0';
+          toast.style.transition = 'opacity 0.2s ease';
+          setTimeout(() => toast.remove(), 220);
+        }, 3400);
+      }
+
+      function populateCategorySelects() {
+        els.entryCategory.innerHTML = '';
+        els.filterCategory.innerHTML = '<option value="all">Todas las categorías</option>';
+        CATEGORIES.forEach(cat => {
+          const opt1 = document.createElement('option');
+          opt1.value = cat.id;
+          opt1.textContent = cat.name;
+          els.entryCategory.appendChild(opt1);
+
+          const opt2 = document.createElement('option');
+          opt2.value = cat.id;
+          opt2.textContent = cat.name;
+          els.filterCategory.appendChild(opt2);
+        });
+      }
+
+      function getCategoryMeta(id) {
+        return CATEGORIES.find(c => c.id === id) || CATEGORIES[CATEGORIES.length - 1];
+      }
+
+      function getMonthEntries(year, month) {
+        const prefix = `${year}-${String(month + 1).padStart(2, '0')}-`;
+        return state.entries.filter(e => e.date.startsWith(prefix));
+      }
+
+      function renderReminderBanner() {
+        const todayIso = toISODate(new Date());
+        const todayEntries = state.entries.filter(e => e.date === todayIso);
+        const todayTotal = todayEntries.reduce((s, e) => s + Number(e.amount), 0);
+
+        els.reminderPillText.textContent = state.reminder.enabled
+          ? `Recordatorio: ${state.reminder.time}`
+          : 'Recordatorio apagado';
+
+        if (!state.reminder.enabled && todayEntries.length === 0) {
+          els.dailyReminderBanner.className = 'rounded-2xl border border-slate-200 bg-white p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3';
+          els.dailyReminderBanner.innerHTML = `
+            <div class="flex items-center gap-3">
+              <div class="w-9 h-9 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
+                <i data-lucide="calendar-check" class="w-5 h-5"></i>
+              </div>
+              <div>
+                <p class="text-sm font-semibold text-slate-800">Hoy (${formatDisplayDate(todayIso)}) aún no tienes ingresos registrados</p>
+                <p class="text-xs text-slate-500">Los recordatorios automáticos están desactivados.</p>
+              </div>
+            </div>
+            <button type="button" id="banner-quick-add"
+              class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition shrink-0">
+              <i data-lucide="plus" class="w-4 h-4"></i>
+              <span>Registrar hoy</span>
+            </button>
+          `;
+        } else if (todayEntries.length === 0) {
+          els.dailyReminderBanner.className = 'rounded-2xl border border-amber-200 bg-amber-50/90 p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3';
+          els.dailyReminderBanner.innerHTML = `
+            <div class="flex items-center gap-3">
+              <div class="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                <i data-lucide="bell-ring" class="w-5 h-5"></i>
+              </div>
+              <div>
+                <p class="text-sm font-semibold text-amber-950">Recordatorio diario: aún no registras tus ingresos de hoy</p>
+                <p class="text-xs text-amber-800 capitalize">${formatDisplayDate(todayIso)} · Alerta programada a las ${state.reminder.time}</p>
+              </div>
+            </div>
+            <button type="button" id="banner-quick-add"
+              class="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold shadow-xs transition shrink-0">
+              <i data-lucide="plus" class="w-4 h-4"></i>
+              <span>Registrar ingreso de hoy</span>
+            </button>
+          `;
+        } else {
+          els.dailyReminderBanner.className = 'rounded-2xl border border-emerald-200 bg-emerald-50/80 p-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3';
+          els.dailyReminderBanner.innerHTML = `
+            <div class="flex items-center gap-3">
+              <div class="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                <i data-lucide="check-circle-2" class="w-4 h-4"></i>
+              </div>
+              <div>
+                <p class="text-sm font-semibold text-emerald-950">¡Listo por hoy! Llevas ${formatCurrency(todayTotal)} registrados (${todayEntries.length} ${todayEntries.length === 1 ? 'movimiento' : 'movimientos'})</p>
+              </div>
+            </div>
+            <button type="button" id="banner-quick-add"
+              class="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-emerald-200 hover:bg-emerald-50 text-emerald-800 text-xs font-semibold transition shrink-0">
+              <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+              <span>Agregar otro hoy</span>
+            </button>
+          `;
+        }
+
+        const quickBtn = document.getElementById('banner-quick-add');
+        if (quickBtn) {
+          quickBtn.addEventListener('click', () => openEntryModal({ date: todayIso }));
+        }
+      }
+
+      function renderKPIs() {
+        const monthEntries = getMonthEntries(viewYear, viewMonth);
+        const total = monthEntries.reduce((s, e) => s + Number(e.amount), 0);
+
+        // Previous month comparison
+        const prevDate = new Date(viewYear, viewMonth - 1, 1);
+        const prevEntries = getMonthEntries(prevDate.getFullYear(), prevDate.getMonth());
+        const prevTotal = prevEntries.reduce((s, e) => s + Number(e.amount), 0);
+
+        let deltaText = 'Sin datos mes previo';
+        let deltaClass = 'text-slate-500';
+        if (prevTotal > 0) {
+          const pct = ((total - prevTotal) / prevTotal) * 100;
+          const sign = pct >= 0 ? '+' : '';
+          deltaText = `${sign}${pct.toFixed(1)}% vs mes anterior`;
+          deltaClass = pct >= 0 ? 'text-emerald-600' : 'text-rose-600';
+        }
+
+        // Group by day
+        const byDay = {};
+        monthEntries.forEach(e => {
+          byDay[e.date] = (byDay[e.date] || 0) + Number(e.amount);
+        });
+        const recordedDays = Object.keys(byDay).length;
+        const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+        const avgPerActiveDay = recordedDays > 0 ? total / recordedDays : 0;
+
+        let bestDayIso = null;
+        let bestDayAmount = 0;
+        Object.entries(byDay).forEach(([iso, amt]) => {
+          if (amt > bestDayAmount) {
+            bestDayAmount = amt;
+            bestDayIso = iso;
+          }
+        });
+
+        const bestDayLabel = bestDayIso
+          ? `Día ${Number(bestDayIso.split('-')[2])} de ${MONTH_NAMES[viewMonth]}`
+          : 'Sin registros';
+
+        els.kpiGrid.innerHTML = `
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+            <p class="text-xs font-medium text-slate-500">Total del mes</p>
+            <p class="text-xl sm:text-2xl font-bold text-slate-900 mt-1">${formatCurrency(total)}</p>
+            <p class="text-xs font-medium ${deltaClass} mt-1">${deltaText}</p>
+          </div>
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+            <p class="text-xs font-medium text-slate-500">Promedio por día activo</p>
+            <p class="text-xl sm:text-2xl font-bold text-slate-900 mt-1">${formatCurrency(avgPerActiveDay)}</p>
+            <p class="text-xs text-slate-500 mt-1">${monthEntries.length} ${monthEntries.length === 1 ? 'registro' : 'registros'} en total</p>
+          </div>
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+            <p class="text-xs font-medium text-slate-500">Mejor día</p>
+            <p class="text-xl sm:text-2xl font-bold text-emerald-700 mt-1">${formatCurrency(bestDayAmount)}</p>
+            <p class="text-xs text-slate-500 mt-1 capitalize">${bestDayLabel}</p>
+          </div>
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+            <p class="text-xs font-medium text-slate-500">Días registrados</p>
+            <p class="text-xl sm:text-2xl font-bold text-slate-900 mt-1">${recordedDays} <span class="text-sm font-medium text-slate-400">/ ${daysInMonth}</span></p>
+            <p class="text-xs text-slate-500 mt-1">${Math.round((recordedDays / daysInMonth) * 100)}% del mes cubierto</p>
+          </div>
+        `;
+      }
+
+      function renderCalendar() {
+        const firstDay = new Date(viewYear, viewMonth, 1);
+        const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+        // Monday = 0 ... Sunday = 6
+        const startOffset = (firstDay.getDay() + 6) % 7;
+        const todayIso = toISODate(new Date());
+
+        const monthEntries = getMonthEntries(viewYear, viewMonth);
+        const dayMap = {};
+        monthEntries.forEach(e => {
+          if (!dayMap[e.date]) dayMap[e.date] = { total: 0, count: 0 };
+          dayMap[e.date].total += Number(e.amount);
+          dayMap[e.date].count += 1;
+        });
+
+        const maxDayTotal = Math.max(1, ...Object.values(dayMap).map(d => d.total));
+        els.calendarGrid.innerHTML = '';
+
+        for (let i = 0; i < startOffset; i++) {
+          const empty = document.createElement('div');
+          empty.className = 'rounded-xl bg-slate-50/70 border border-transparent p-2';
+          els.calendarGrid.appendChild(empty);
+        }
+
+        for (let day = 1; day <= daysInMonth; day++) {
+          const iso = `${viewYear}-${String(viewMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+          const info = dayMap[iso];
+          const isToday = iso === todayIso;
+
+          let intensityClass = 'bg-white border-slate-200 hover:border-emerald-400';
+          let pillClass = 'bg-emerald-100 text-emerald-800';
+          if (info) {
+            const ratio = info.total / maxDayTotal;
+            if (ratio >= 0.66) {
+              intensityClass = 'bg-emerald-50/90 border-emerald-300 hover:border-emerald-500';
+              pillClass = 'bg-emerald-600 text-white';
+            } else if (ratio >= 0.33) {
+              intensityClass = 'bg-emerald-50/50 border-emerald-200 hover:border-emerald-400';
+              pillClass = 'bg-emerald-200 text-emerald-900';
+            } else {
+              intensityClass = 'bg-white border-emerald-200 hover:border-emerald-400';
+              pillClass = 'bg-emerald-100 text-emerald-800';
+            }
+          }
+
+          const cell = document.createElement('button');
+          cell.type = 'button';
+          cell.className = `calendar-cell text-left rounded-xl border p-1.5 sm:p-2.5 flex flex-col justify-between cursor-pointer ${intensityClass} ${isToday ? 'ring-2 ring-amber-400 ring-offset-1' : ''}`;
+          cell.innerHTML = `
+            <div class="flex items-center justify-between w-full">
+              <span class="text-xs sm:text-sm font-semibold ${isToday ? 'text-amber-700' : 'text-slate-700'}">${day}</span>
+              ${isToday ? '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 hidden sm:inline">Hoy</span>' : ''}
+              ${info && !isToday ? `<span class="text-[10px] font-medium text-slate-400 hidden sm:inline">${info.count}x</span>` : ''}
+            </div>
+            <div class="mt-1">
+              ${info
+                ? `<span class="inline-block max-w-full truncate text-[11px] sm:text-xs font-bold px-1.5 py-0.5 rounded-md ${pillClass}">${formatCurrency(info.total)}</span>`
+                : `<span class="text-[10px] text-slate-300 hidden sm:inline">+ Agregar</span>`
+              }
+            </div>
+          `;
+          cell.addEventListener('click', () => openEntryModal({ date: iso }));
+          els.calendarGrid.appendChild(cell);
+        }
+      }
+
+      function renderMonthlyReport() {
+        const monthEntries = getMonthEntries(viewYear, viewMonth);
+        const total = monthEntries.reduce((s, e) => s + Number(e.amount), 0);
+        const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+
+        // Goal progress
+        const goal = state.monthlyGoal;
+        const pct = Math.min(100, Math.round((total / goal) * 100));
+        els.goalProgressLabel.textContent = `${formatCurrency(total)} / ${formatCurrency(goal)} (${pct}%)`;
+        els.goalProgressBar.style.width = `${pct}%`;
+        els.goalStatusText.textContent = total >= goal
+          ? `¡Meta mensual superada por ${formatCurrency(total - goal)}!`
+          : `Te faltan ${formatCurrency(goal - total)} para alcanzar tu meta de ${MONTH_NAMES[viewMonth]}.`;
+
+        // Daily chart data
+        const labels = [];
+        const dailyTotals = [];
+        for (let d = 1; d <= daysInMonth; d++) {
+          const iso = `${viewYear}-${String(viewMonth + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+          labels.push(String(d));
+          const sum = monthEntries
+            .filter(e => e.date === iso)
+            .reduce((s, e) => s + Number(e.amount), 0);
+          dailyTotals.push(sum);
+        }
+
+        if (chartDaily) chartDaily.destroy();
+        chartDaily = new Chart(document.getElementById('chart-daily'), {
+          type: 'bar',
+          data: {
+            labels,
+            datasets: [{
+              label: 'Ingresos ($)',
+              data: dailyTotals,
+              backgroundColor: '#059669',
+              borderRadius: 6,
+              maxBarThickness: 22
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                callbacks: {
+                  title: (items) => `Día ${items[0].label} de ${MONTH_NAMES[viewMonth]}`,
+                  label: (ctx) => formatCurrency(ctx.parsed.y)
+                }
+              }
+            },
+            scales: {
+              y: { beginAtZero: true, grid: { color: '#f1f5f9' } },
+              x: { grid: { display: false } }
+            }
+          }
+        });
+
+        // Category breakdown
+        const catTotals = {};
+        const catCounts = {};
+        CATEGORIES.forEach(c => { catTotals[c.id] = 0; catCounts[c.id] = 0; });
+        monthEntries.forEach(e => {
+          const cid = catTotals[e.category] !== undefined ? e.category : 'otros';
+          catTotals[cid] += Number(e.amount);
+          catCounts[cid] += 1;
+        });
+
+        const activeCats = CATEGORIES.filter(c => catTotals[c.id] > 0)
+          .sort((a, b) => catTotals[b.id] - catTotals[a.id]);
+
+        if (chartCategories) chartCategories.destroy();
+        chartCategories = new Chart(document.getElementById('chart-categories'), {
+          type: 'doughnut',
+          data: {
+            labels: activeCats.length ? activeCats.map(c => c.name) : ['Sin datos'],
+            datasets: [{
+              data: activeCats.length ? activeCats.map(c => catTotals[c.id]) : [1],
+              backgroundColor: activeCats.length ? activeCats.map(c => c.color) : ['#e2e8f0'],
+              borderWidth: 0
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            cutout: '62%',
+            plugins: {
+              legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } },
+              tooltip: {
+                callbacks: {
+                  label: (ctx) => activeCats.length ? `${ctx.label}: ${formatCurrency(ctx.parsed)}` : 'Sin registros este mes'
+                }
+              }
+            }
+          }
+        });
+
+        // Category table
+        if (activeCats.length === 0) {
+          els.categoryTableBody.innerHTML = `
+            <tr><td colspan="4" class="py-6 text-center text-slate-400">No hay ingresos registrados en este mes.</td></tr>
+          `;
+        } else {
+          els.categoryTableBody.innerHTML = activeCats.map(c => {
+            const val = catTotals[c.id];
+            const share = total > 0 ? ((val / total) * 100).toFixed(1) : '0.0';
+            return `
+              <tr>
+                <td class="py-2.5 pr-3 font-medium text-slate-800 flex items-center gap-2">
+                  <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${c.color}"></span>
+                  <span>${c.name}</span>
+                </td>
+                <td class="py-2.5 px-2 text-right text-slate-500">${catCounts[c.id]}</td>
+                <td class="py-2.5 px-2 text-right font-semibold text-slate-900">${formatCurrency(val)}</td>
+                <td class="py-2.5 pl-2 text-right text-slate-500">${share}%</td>
+              </tr>
+            `;
+          }).join('');
+        }
+
+        // 6-Month comparison chart
+        const mLabels = [];
+        const mTotals = [];
+        for (let i = 5; i >= 0; i--) {
+          const dt = new Date(viewYear, viewMonth - i, 1);
+          const lbl = `${MONTH_NAMES[dt.getMonth()].slice(0, 3)} ${String(dt.getFullYear()).slice(2)}`;
+          mLabels.push(lbl);
+          const mSum = getMonthEntries(dt.getFullYear(), dt.getMonth())
+            .reduce((s, e) => s + Number(e.amount), 0);
+          mTotals.push(mSum);
+        }
+
+        if (chartMonthly) chartMonthly.destroy();
+        chartMonthly = new Chart(document.getElementById('chart-monthly'), {
+          type: 'bar',
+          data: {
+            labels: mLabels,
+            datasets: [{
+              label: 'Total mensual',
+              data: mTotals,
+              backgroundColor: mLabels.map((_, idx) => idx === 5 ? '#059669' : '#94a3b8'),
+              borderRadius: 8,
+              maxBarThickness: 36
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              legend: { display: false },
+              tooltip: { callbacks: { label: (ctx) => formatCurrency(ctx.parsed.y) } }
+            },
+            scales: {
+              y: { beginAtZero: true, grid: { color: '#f1f5f9' } },
+              x: { grid: { display: false } }
+            }
+          }
+        });
+      }
+
+      function renderList() {
+        const q = els.searchEntries.value.trim().toLowerCase();
+        const catFilter = els.filterCategory.value;
+        const monthEntries = getMonthEntries(viewYear, viewMonth)
+          .filter(e => {
+            if (catFilter !== 'all' && e.category !== catFilter) return false;
+            if (q && !(e.note || '').toLowerCase().includes(q)) return false;
+            return true;
+          })
+          .sort((a, b) => b.date.localeCompare(a.date));
+
+        if (monthEntries.length === 0) {
+          els.entriesListContainer.innerHTML = `
+            <div class="py-10 text-center text-slate-400 text-sm">
+              No se encontraron movimientos para este mes con los filtros actuales.
+            </div>
+          `;
+          return;
+        }
+
+        els.entriesListContainer.innerHTML = monthEntries.map(entry => {
+          const cat = getCategoryMeta(entry.category);
+          return `
+            <div class="py-3 flex items-center justify-between gap-3">
+              <div class="flex items-center gap-3 min-w-0">
+                <span class="w-3 h-3 rounded-full shrink-0" style="background:${cat.color}"></span>
+                <div class="min-w-0">
+                  <p class="text-sm font-semibold text-slate-800 truncate">${entry.note || cat.name}</p>
+                  <p class="text-xs text-slate-500 capitalize">${formatDisplayDate(entry.date)} · ${cat.name}</p>
+                </div>
+              </div>
+              <div class="flex items-center gap-3 shrink-0">
+                <span class="text-sm font-bold text-emerald-700">${formatCurrency(entry.amount)}</span>
+                <button type="button" data-edit-id="${entry.id}" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500" title="Editar">
+                  <i data-lucide="pencil" class="w-4 h-4"></i>
+                </button>
+                <button type="button" data-delete-id="${entry.id}" class="p-1.5 rounded-lg hover:bg-rose-50 text-rose-600" title="Eliminar">
+                  <i data-lucide="trash-2" class="w-4 h-4"></i>
+                </button>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        els.entriesListContainer.querySelectorAll('[data-edit-id]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const item = state.entries.find(e => e.id === btn.dataset.editId);
+            if (item) openEntryModal({ entry: item });
+          });
+        });
+
+        els.entriesListContainer.querySelectorAll('[data-delete-id]').forEach(btn => {
+          btn.addEventListener('click', () => deleteEntry(btn.dataset.deleteId));
+        });
+      }
+
+      function renderAll() {
+        els.btnCurrentMonth.textContent = `${MONTH_NAMES[viewMonth]} ${viewYear}`;
+        renderReminderBanner();
+        renderKPIs();
+        if (activeTab === 'calendar') renderCalendar();
+        if (activeTab === 'report') renderMonthlyReport();
+        if (activeTab === 'list') renderList();
+        if (window.lucide) lucide.createIcons();
+      }
+
+      function switchTab(tab) {
+        activeTab = tab;
+        const map = {
+          calendar: [els.tabCalendar, els.viewCalendar],
+          report: [els.tabReport, els.viewReport],
+          list: [els.tabList, els.viewList]
+        };
+        Object.entries(map).forEach(([key, [btn, view]]) => {
+          const selected = key === tab;
+          btn.setAttribute('aria-selected', selected ? 'true' : 'false');
+          view.classList.toggle('hidden', !selected);
+        });
+        renderAll();
+      }
+
+      function openEntryModal({ date = null, entry = null } = {}) {
+        const targetDate = entry ? entry.date : (date || toISODate(new Date()));
+        els.entryId.value = entry ? entry.id : '';
+        els.entryDate.value = targetDate;
+        els.entryAmount.value = entry ? entry.amount : '';
+        els.entryCategory.value = entry ? entry.category : CATEGORIES[0].id;
+        els.entryNote.value = entry ? (entry.note || '') : '';
+
+        els.modalEntryTitle.textContent = entry ? 'Editar ingreso' : 'Registrar ingreso';
+        els.modalEntrySubtitle.textContent = formatDisplayDate(targetDate);
+
+        // Show existing entries for that day when adding/inspecting a day
+        const dayItems = state.entries.filter(e => e.date === targetDate);
+        if (!entry && dayItems.length > 0) {
+          els.dayExistingSection.classList.remove('hidden');
+          const sum = dayItems.reduce((s, e) => s + Number(e.amount), 0);
+          els.dayExistingTotal.textContent = `Total del día: ${formatCurrency(sum)}`;
+          els.dayExistingList.innerHTML = dayItems.map(item => {
+            const cat = getCategoryMeta(item.category);
+            return `
+              <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200/70">
+                <div class="min-w-0">
+                  <p class="text-xs font-semibold text-slate-800 truncate">${item.note || cat.name}</p>
+                  <p class="text-[11px] text-slate-500">${cat.name}</p>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <span class="text-xs font-bold text-emerald-700 mr-1">${formatCurrency(item.amount)}</span>
+                  <button type="button" data-modal-edit="${item.id}" class="p-1 rounded hover:bg-slate-200 text-slate-600">
+                    <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                  </button>
+                  <button type="button" data-modal-del="${item.id}" class="p-1 rounded hover:bg-rose-100 text-rose-600">
+                    <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                  </button>
+                </div>
+              </div>
+            `;
+          }).join('');
+
+          els.dayExistingList.querySelectorAll('[data-modal-edit]').forEach(btn => {
+            btn.addEventListener('click', () => {
+              const found = state.entries.find(e => e.id === btn.dataset.modalEdit);
+              if (found) openEntryModal({ entry: found });
+            });
+          });
+          els.dayExistingList.querySelectorAll('[data-modal-del]').forEach(btn => {
+            btn.addEventListener('click', () => {
+              deleteEntry(btn.dataset.modalDel);
+              openEntryModal({ date: targetDate });
+            });
+          });
+        } else {
+          els.dayExistingSection.classList.add('hidden');
+        }
+
+        els.modalEntry.classList.remove('hidden');
+        if (window.lucide) lucide.createIcons();
+        setTimeout(() => els.entryAmount.focus(), 50);
+      }
+
+      function closeEntryModal() {
+        els.modalEntry.classList.add('hidden');
+      }
+
+      function deleteEntry(id) {
+        state.entries = state.entries.filter(e => e.id !== id);
+        saveState();
+        renderAll();
+        showToast('Ingreso eliminado');
+      }
+
+      function updateNotifStatusText() {
+        if (!('Notification' in window)) {
+          els.notifPermissionStatus.textContent = 'Tu navegador no soporta notificaciones de escritorio; usaremos alertas dentro de la app.';
+          return;
+        }
+        const perm = Notification.permission;
+        if (perm === 'granted') {
+          els.notifPermissionStatus.textContent = 'Permiso concedido. Recibirás notificaciones si la pestaña está abierta.';
+        } else if (perm === 'denied') {
+          els.notifPermissionStatus.textContent = 'Permiso bloqueado en el navegador. Actívalo en la configuración del sitio o usa el archivo .ics.';
+        } else {
+          els.notifPermissionStatus.textContent = 'Pulsa "Permitir notificaciones" para recibir alertas diarias.';
+        }
+      }
+
+      function triggerReminderNotification(isTest = false) {
+        const todayIso = toISODate(new Date());
+        const hasToday = state.entries.some(e => e.date === todayIso);
+        if (!isTest && hasToday) return;
+
+        const title = 'Recordatorio: Registra tus ingresos diarios';
+        const body = isTest
+          ? 'Así se verá tu recordatorio diario para no olvidar tus ingresos.'
+          : 'Aún no has registrado tus ingresos de hoy. ¡Toma solo 10 segundos!';
+
+        showToast(body, 'amber');
+
+        if ('Notification' in window && Notification.permission === 'granted') {
+          try {
+            new Notification(title, { body });
+          } catch (e) {
+            // Fallback already shown via toast
+          }
+        }
+      }
+
+      function startReminderLoop() {
+        if (reminderInterval) clearInterval(reminderInterval);
+        reminderInterval = setInterval(() => {
+          if (!state.reminder.enabled) return;
+          const now = new Date();
+          const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+          const todayIso = toISODate(now);
+          if (hhmm === state.reminder.time && state.reminder.lastNotifiedDate !== todayIso) {
+            state.reminder.lastNotifiedDate = todayIso;
+            saveState();
+            triggerReminderNotification(false);
+          }
+        }, 20000);
+      }
+
+      function downloadCSV() {
+        const monthEntries = getMonthEntries(viewYear, viewMonth)
+          .sort((a, b) => a.date.localeCompare(b.date));
+        const rows = [['Fecha', 'Categoría', 'Descripción', 'Monto']];
+        monthEntries.forEach(e => {
+          const cat = getCategoryMeta(e.category).name;
+          const note = (e.note || '').replace(/"/g, '""');
+          rows.push([e.date, `"${cat}"`, `"${note}"`, Number(e.amount).toFixed(2)]);
+        });
+        const csv = rows.map(r => r.join(',')).join('\n');
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `ingresos_${viewYear}_${String(viewMonth + 1).padStart(2, '0')}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        showToast('Informe CSV descargado');
+      }
+
+      function downloadICS() {
+        const [hh, mm] = (state.reminder.time || '20:00').split(':');
+        const now = new Date();
+        const dtStart = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}T${hh}${mm}00`;
+        const ics = [
+          'BEGIN:VCALENDAR',
+          'VERSION:2.0',
+          'PRODID:-//Ingresos Diarios//Recordatorio//ES',
+          'BEGIN:VEVENT',
+          `UID:ingresos-diarios-${Date.now()}@local`,
+          `DTSTART:${dtStart}`,
+          'RRULE:FREQ=DAILY',
+          'SUMMARY:Registrar ingresos diarios',
+          'DESCRIPTION:Recordatorio diario para anotar tus ingresos del día en tu control mensual.',
+          'BEGIN:VALARM',
+          'TRIGGER:-PT0M',
+          'ACTION:DISPLAY',
+          'DESCRIPTION:Registra tus ingresos de hoy',
+          'END:VALARM',
+          'END:VEVENT',
+          'END:VCALENDAR'
+        ].join('\r\n');
+
+        const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'recordatorio_ingresos_diarios.ics';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        showToast('Archivo .ics descargado para tu calendario');
+      }
+
+      // Event Listeners
+      els.btnPrevMonth.addEventListener('click', () => {
+        viewMonth -= 1;
+        if (viewMonth < 0) { viewMonth = 11; viewYear -= 1; }
+        renderAll();
+      });
+
+      els.btnNextMonth.addEventListener('click', () => {
+        viewMonth += 1;
+        if (viewMonth > 11) { viewMonth = 0; viewYear += 1; }
+        renderAll();
+      });
+
+      els.btnCurrentMonth.addEventListener('click', () => {
+        const now = new Date();
+        viewYear = now.getFullYear();
+        viewMonth = now.getMonth();
+        renderAll();
+      });
+
+      els.tabCalendar.addEventListener('click', () => switchTab('calendar'));
+      els.tabReport.addEventListener('click', () => switchTab('report'));
+      els.tabList.addEventListener('click', () => switchTab('list'));
+
+      document.getElementById('btn-new-entry').addEventListener('click', () => openEntryModal({ date: toISODate(new Date()) }));
+      document.getElementById('btn-close-entry-modal').addEventListener('click', closeEntryModal);
+      document.getElementById('btn-cancel-entry').addEventListener('click', closeEntryModal);
+
+      els.formEntry.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const id = els.entryId.value;
+        const date = els.entryDate.value;
+        const amount = parseFloat(els.entryAmount.value);
+        const category = els.entryCategory.value;
+        const note = els.entryNote.value.trim();
+
+        if (!date || isNaN(amount) || amount <= 0) return;
+
+        if (id) {
+          const idx = state.entries.findIndex(item => item.id === id);
+          if (idx !== -1) {
+            state.entries[idx] = { id, date, amount, category, note };
+          }
+          showToast('Ingreso actualizado');
+        } else {
+          state.entries.push({
+            id: `inc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            date,
+            amount,
+            category,
+            note
+          });
+          showToast('Ingreso registrado');
+        }
+
+        const [ey, em] = date.split('-').map(Number);
+        viewYear = ey;
+        viewMonth = em - 1;
+        saveState();
+        closeEntryModal();
+        renderAll();
+      });
+
+      // Reminder modal
+      document.getElementById('btn-open-reminder').addEventListener('click', () => {
+        els.reminderEnabled.checked = state.reminder.enabled;
+        els.reminderTime.value = state.reminder.time;
+        updateNotifStatusText();
+        els.modalReminder.classList.remove('hidden');
+        if (window.lucide) lucide.createIcons();
+      });
+
+      const closeReminder = () => els.modalReminder.classList.add('hidden');
+      document.getElementById('btn-close-reminder-modal').addEventListener('click', closeReminder);
+      document.getElementById('btn-save-reminder').addEventListener('click', () => {
+        state.reminder.enabled = els.reminderEnabled.checked;
+        state.reminder.time = els.reminderTime.value || '20:00';
+        saveState();
+        renderReminderBanner();
+        closeReminder();
+        showToast('Configuración de recordatorio guardada');
+      });
+
+      document.getElementById('btn-request-notif').addEventListener('click', async () => {
+        if (!('Notification' in window)) {
+          showToast('Este navegador no soporta notificaciones de escritorio', 'amber');
+          return;
+        }
+        try {
+          const perm = await Notification.requestPermission();
+          updateNotifStatusText();
+          if (perm === 'granted') {
+            showToast('Notificaciones activadas');
+          } else {
+            showToast('Permiso no concedido; usaremos alertas en pantalla', 'amber');
+          }
+        } catch (e) {
+          showToast('No se pudo solicitar permiso en este entorno', 'amber');
+        }
+      });
+
+      document.getElementById('btn-test-notif').addEventListener('click', () => {
+        triggerReminderNotification(true);
+      });
+
+      document.getElementById('btn-download-ics').addEventListener('click', downloadICS);
+      document.getElementById('btn-export-csv').addEventListener('click', downloadCSV);
+
+      // Goal modal
+      document.getElementById('btn-edit-goal').addEventListener('click', () => {
+        els.inputMonthlyGoal.value = state.monthlyGoal;
+        els.modalGoal.classList.remove('hidden');
+      });
+      const closeGoal = () => els.modalGoal.classList.add('hidden');
+      document.getElementById('btn-close-goal-modal').addEventListener('click', closeGoal);
+      document.getElementById('btn-cancel-goal').addEventListener('click', closeGoal);
+      document.getElementById('form-goal').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const val = parseFloat(els.inputMonthlyGoal.value);
+        if (val > 0) {
+          state.monthlyGoal = val;
+          saveState();
+          closeGoal();
+          renderMonthlyReport();
+          showToast('Meta mensual actualizada');
+        }
+      });
+
+      // Reset all data
+      document.getElementById('btn-reset-demo').addEventListener('click', () => {
+        els.modalConfirmReset.classList.remove('hidden');
+      });
+      document.getElementById('btn-cancel-reset').addEventListener('click', () => {
+        els.modalConfirmReset.classList.add('hidden');
+      });
+      document.getElementById('btn-confirm-reset').addEventListener('click', () => {
+        state.entries = [];
+        saveState();
+        els.modalConfirmReset.classList.add('hidden');
+        closeReminder();
+        renderAll();
+        showToast('Todos los registros fueron eliminados');
+      });
+
+      // Filters
+      els.searchEntries.addEventListener('input', renderList);
+      els.filterCategory.addEventListener('change', renderList);
+
+      // Init
+      populateCategorySelects();
+      renderAll();
+      startReminderLoop();
+    })();
+  </script>
+</body>
+</html>
